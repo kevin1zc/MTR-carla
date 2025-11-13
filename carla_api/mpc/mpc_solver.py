@@ -78,19 +78,27 @@ class MpcController:
             self.opti.subject_to(self.U[1, k] >= MAX_CONTROL_BRAKING)
             self.opti.subject_to(self.X[3, k+1] <= MAX_SPEED + 0.5)
             
-            obstacles_k = obstacles[k]
-            if obstacles_k.size:
-                for i in range(obstacles_k.shape[0]):
-                    self.opti.subject_to(
-                        (self.X[0, k] - obstacles_k[i, 0])**2 + 
-                        (self.X[1, k] - obstacles_k[i, 1])**2 >= d_safe**2)
-                    
-            obstacles_k_soft = obstacles_soft[k]
-            if obstacles_k_soft.size:
-                for i in range(obstacles_k_soft.shape[0]):
-                    self.opti.subject_to(
-                        (self.X[0, k] - obstacles_k_soft[i, 0])**2 + 
-                        (self.X[1, k] - obstacles_k_soft[i, 1])**2 >= d_safe_soft**2)
+            # REMOVED: Hard obstacle avoidance constraints
+            # These constraints force MPC to turn to avoid obstacles, which conflicts with
+            # collision avoidance logic that should ONLY control speed, never steering.
+            # Collision avoidance handles speed reduction, MPC should only follow waypoints.
+            # 
+            # If obstacles are detected, collision avoidance will reduce reference_speed,
+            # which will cause MPC to slow down naturally without turning.
+            #
+            # obstacles_k = obstacles[k]
+            # if obstacles_k.size:
+            #     for i in range(obstacles_k.shape[0]):
+            #         self.opti.subject_to(
+            #             (self.X[0, k] - obstacles_k[i, 0])**2 + 
+            #             (self.X[1, k] - obstacles_k[i, 1])**2 >= d_safe**2)
+            #             
+            # obstacles_k_soft = obstacles_soft[k]
+            # if obstacles_k_soft.size:
+            #     for i in range(obstacles_k_soft.shape[0]):
+            #         self.opti.subject_to(
+            #             (self.X[0, k] - obstacles_k_soft[i, 0])**2 + 
+            #             (self.X[1, k] - obstacles_k_soft[i, 1])**2 >= d_safe_soft**2)
 
     def set_init_vehicle_state(self, x, y, yaw, v):
         self.opti.subject_to(self.X[:, 0] == ca.vertcat(x, y, yaw, v))
@@ -136,10 +144,13 @@ class MpcController:
             self.control_buffer["wheel_angle"] = self.control_buffer["wheel_angle"][1:] + [wheel_angle_]
             self.buffer_index = 0
         except Exception as e:
+            import traceback
             if DEBUG_PRINTS:
                 print(f"[MPC DEBUG] ✗ SOLVER FAILED: {e}")
+                print(f"[MPC DEBUG] Full traceback:")
+                traceback.print_exc()
             else:
-                print(f"[MPC DEBUG] ✗ SOLVER FAILED")
+                print(f"[MPC DEBUG] ✗ SOLVER FAILED: {e}")
             self.is_success = False
 
     def get_controls_value(self):
